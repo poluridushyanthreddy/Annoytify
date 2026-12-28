@@ -1,7 +1,9 @@
 from datetime import date, datetime, timezone
+from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Response, status
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, StringConstraints, model_validator
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
@@ -53,6 +55,10 @@ class TaskResponse(BaseModel):
             created_at=task.created_at,
             done=task.completed_at is not None,
         )
+
+
+class TaskListItem(TaskResponse):
+    estimated_minutes: tuple[int, int] | None
 
 
 class WorkloadWarning(BaseModel):
@@ -114,6 +120,11 @@ def build_workload_warning(
     )
 
 
+@app.get("/planner", response_class=FileResponse, include_in_schema=False)
+def planner_page() -> FileResponse:
+    return FileResponse(Path(__file__).with_name("planner.html"), media_type="text/html")
+
+
 @app.get("/")
 async def main():
     return {"message": "Hello World"}
@@ -133,11 +144,11 @@ def create_task(
     return response
 
 
-@app.get("/tasks", response_model=list[TaskResponse])
+@app.get("/tasks", response_model=list[TaskListItem])
 def list_tasks(
     session: Annotated[Session, Depends(get_session)],
     scheduled_for: date | None = None,
-) -> list[TaskResponse]:
+) -> list[TaskListItem]:
     statement = select(Task).order_by(Task.scheduled_for, Task.id)
 
     if scheduled_for is not None:
@@ -145,7 +156,13 @@ def list_tasks(
 
     tasks = session.scalars(statement).all()
 
-    return [TaskResponse.from_task(task) for task in tasks]
+    return [
+        TaskListItem(
+            **TaskResponse.from_task(task).model_dump(),
+            estimated_minutes=estimate_task_minutes(task.title),
+        )
+        for task in tasks
+    ]
 
 
 @app.patch("/tasks/{task_id}/complete", response_model=TaskResponse)

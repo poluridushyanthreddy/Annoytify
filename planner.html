@@ -1,0 +1,409 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weekly Planner · Annoytify</title>
+<style>
+  :root {
+    color-scheme: light;
+    --canvas: #f7f5ef; --paper: #fffefb; --ink: #242921;
+    --muted: #5b6258; --line: #dedfd5; --accent: #315747; --soft: #e8efe6;
+    font: 16px/1.5 system-ui, sans-serif;
+    color: var(--ink);
+    background: var(--canvas);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  button, input { font: inherit; }
+  button {
+    border: 1px solid var(--line); border-radius: .55rem; background: var(--paper);
+    color: inherit; cursor: pointer; padding: .48rem .8rem;
+  }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { opacity: .55; cursor: default; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .shell { max-width: 72rem; padding: 0 clamp(1rem, 5vw, 3rem) 4rem; margin: auto; }
+  header { border-bottom: 1px solid var(--line); padding: 1.1rem 0; font-weight: 650; color: var(--accent); }
+  .heading, .detail-heading, .task, .controls { display: flex; align-items: center; gap: .75rem; }
+  .heading, .detail-heading { justify-content: space-between; flex-wrap: wrap; }
+  .heading { padding: 2.6rem 0 1.35rem; align-items: end; }
+  h1, h2 { font-family: Georgia, serif; font-weight: 500; line-height: 1.08; margin: 0; }
+  h1 { font-size: clamp(2.35rem, 6vw, 3.8rem); letter-spacing: -.045em; }
+  h2 { font-size: clamp(1.55rem, 4vw, 2.15rem); letter-spacing: -.025em; }
+  p { margin: .45rem 0 0; }
+  .muted, .task-meta { color: var(--muted); }
+  .controls { gap: .4rem; }
+  .week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .5rem; }
+  .day {
+    text-align: left; min-height: 8rem; padding: .7rem .8rem; display: flex;
+    flex-direction: column; gap: .15rem;
+  }
+  .day[aria-pressed="true"] { background: var(--soft); border-color: var(--accent); }
+  .weekday { font-size: .78rem; color: var(--muted); }
+  .day-number { font: 1.9rem/1.15 Georgia, serif; }
+  .day-summary { color: var(--muted); font-size: .75rem; margin-top: .25rem; }
+  .day-summary span { display: block; }
+  .details { margin-top: 1rem; border: 1px solid var(--line); border-radius: .85rem; background: var(--paper); }
+  .detail-heading { padding: 1.3rem 1.45rem; border-bottom: 1px solid var(--line); }
+  .primary { background: var(--accent); border-color: var(--accent); color: white; font-weight: 600; }
+  .primary:hover:not(:disabled) { background: #244638; }
+  .notice { margin: .85rem 0 0; padding: .65rem .85rem; border-radius: .5rem; background: var(--soft); }
+  .notice.error, .form-error { color: #8d392a; }
+  .notice.error { background: #f7e9e3; }
+  ul { margin: 0; padding: 0 1.45rem; list-style: none; }
+  .task { padding: .9rem 0; }
+  .task + .task { border-top: 1px solid var(--line); }
+  .task-text { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+  .task-text strong { font-weight: 600; }
+  .completed strong { color: var(--muted); text-decoration: line-through; }
+  .task-meta { display: block; font-size: .8rem; }
+  .complete { width: 1.8rem; height: 1.8rem; flex: none; padding: 0; }
+  .complete[disabled] { background: var(--soft); opacity: 1; color: var(--accent); }
+  .task-actions { display: flex; gap: .35rem; }
+  .task-actions button { font-size: .8rem; }
+  .empty { padding: 1rem 1.45rem 1.3rem; color: var(--muted); }
+  dialog { width: min(28rem, calc(100% - 2rem)); border: 1px solid var(--line); border-radius: .85rem; background: var(--paper); color: inherit; padding: 1.45rem; }
+  dialog::backdrop { background: #22282265; }
+  label { display: block; margin-top: 1rem; font-weight: 600; }
+  input { display: block; width: 100%; border: 1px solid var(--line); border-radius: .45rem; padding: .5rem; margin-top: .2rem; color: inherit; background: white; }
+  .dialog-actions { display: flex; justify-content: end; gap: .5rem; margin-top: 1.25rem; }
+  @media (max-width: 42rem) {
+    .week { gap: .28rem; }
+    .day { padding: .45rem .25rem; text-align: center; align-items: center; min-height: 5rem; }
+    .day-number { font-size: 1.35rem; }
+    .day-summary { font-size: .66rem; }
+    .day-summary .estimate { display: none; }
+    .detail-heading, ul { padding-left: .85rem; padding-right: .85rem; }
+    .task { flex-wrap: wrap; }
+    .task-text { flex-basis: calc(100% - 3rem); }
+    .task-actions { margin-left: 2.55rem; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header>Annoytify</header>
+  <main>
+    <div class="heading">
+      <div><h1>Weekly Planner</h1><p class="muted" id="week-label"></p></div>
+      <nav class="controls" aria-label="Week navigation">
+        <button type="button" id="previous" aria-label="Previous week">←</button>
+        <button type="button" id="today">Today</button>
+        <button type="button" id="next" aria-label="Next week">→</button>
+      </nav>
+    </div>
+    <div class="week" id="week" role="group" aria-label="Days of the week"></div>
+    <p class="notice" id="notice" role="status" hidden></p>
+    <section class="details" aria-labelledby="day-label">
+      <div class="detail-heading">
+        <div><h2 id="day-label"></h2><p class="muted" id="workload"></p></div>
+        <button class="primary" type="button" id="add">+ Add task</button>
+      </div>
+      <p class="empty" id="empty"></p>
+      <ul id="tasks" aria-label="Tasks for the selected day"></ul>
+    </section>
+  </main>
+</div>
+<dialog id="editor" aria-labelledby="editor-heading">
+  <form id="task-form">
+    <h2 id="editor-heading"></h2>
+    <label for="title">Task title</label>
+    <input id="title" required maxlength="200" autofocus>
+    <label for="scheduled">Scheduled date</label>
+    <input id="scheduled" type="date" required>
+    <p class="form-error" id="form-error" role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" id="cancel">Cancel</button>
+      <button type="submit" class="primary" id="save">Save task</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+"use strict";
+
+const byId = (id) => document.getElementById(id);
+const today = () => new Date();
+const moveDay = (date, offset) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + offset, 12);
+const weekStart = (date) => moveDay(date, -((date.getDay() + 6) % 7));
+const dayKey = (date) => [
+  String(date.getFullYear()).padStart(4, "0"),
+  String(date.getMonth() + 1).padStart(2, "0"),
+  String(date.getDate()).padStart(2, "0"),
+].join("-");
+const fromKey = (key) => {
+  const [year, month, day] = key.split("-").map(Number);
+  const date = new Date(2000, 0, 1, 12);
+  date.setFullYear(year, month - 1, day);
+  return date;
+};
+const formatDay = (date, options) => date.toLocaleDateString("en", options);
+const shortDate = (date) => formatDay(date, {month: "short", day: "numeric"});
+const minutesText = ([low, high]) => low === high ? low + " min" : low + "–" + high + " min";
+
+let selected = dayKey(today());
+let start = weekStart(today());
+let tasksByDay = new Map();
+let loadId = 0;
+let loading = false;
+let loadFailed = false;
+let writing = false;
+let editing = null;
+
+function element(tag, content, className) {
+  const node = document.createElement(tag);
+  if (content !== undefined) node.textContent = content;
+  if (className) node.className = className;
+  return node;
+}
+
+function totals(tasks) {
+  const result = {low: 0, high: 0, unknown: 0};
+  for (const task of tasks) {
+    if (task.estimated_minutes === null) {
+      result.unknown++;
+    } else {
+      result.low += task.estimated_minutes[0];
+      result.high += task.estimated_minutes[1];
+    }
+  }
+  return result;
+}
+
+function notify(message = "", error = false) {
+  const notice = byId("notice");
+  notice.textContent = message;
+  notice.hidden = !message;
+  notice.classList.toggle("error", error);
+}
+
+async function request(path, method = "GET", body) {
+  const options = {method};
+  if (body !== undefined) {
+    options.headers = {"Content-Type": "application/json"};
+    options.body = JSON.stringify(body);
+  }
+  const response = await fetch(path, options);
+  if (response.status === 204) return null;
+  if (!response.ok) {
+    const data = await response.json().catch(() => null);
+    if (typeof data?.detail === "string") throw new Error(data.detail);
+    if (Array.isArray(data?.detail) && data.detail[0]?.msg) throw new Error(data.detail[0].msg);
+    throw new Error("The request failed (" + response.status + ").");
+  }
+  return response.json();
+}
+
+function render() {
+  const end = moveDay(start, 6);
+  const firstLabel = start.getFullYear() === end.getFullYear()
+    ? shortDate(start)
+    : formatDay(start, {month: "short", day: "numeric", year: "numeric"});
+  byId("week-label").textContent = firstLabel + " – " +
+    formatDay(end, {month: "short", day: "numeric", year: "numeric"});
+
+  const week = byId("week");
+  week.replaceChildren();
+  for (let index = 0; index < 7; index++) {
+    const date = moveDay(start, index);
+    const key = dayKey(date);
+    const tasks = tasksByDay.get(key);
+    const button = element("button", undefined, "day");
+    button.type = "button";
+    button.setAttribute("aria-pressed", String(key === selected));
+    if (key === dayKey(today())) button.setAttribute("aria-current", "date");
+    button.append(
+      element("span", formatDay(date, {weekday: "short"}), "weekday"),
+      element("span", date.getDate(), "day-number")
+    );
+    if (tasks?.length) {
+      const workload = totals(tasks);
+      const summary = element("span", undefined, "day-summary");
+      summary.append(element("span", tasks.length + (tasks.length === 1 ? " task" : " tasks")));
+      if (workload.unknown < tasks.length) {
+        summary.append(element("span", minutesText([workload.low, workload.high]), "estimate"));
+      }
+      if (workload.unknown) summary.append(element("span", "+" + workload.unknown + " unknown", "estimate"));
+      button.append(summary);
+    }
+    button.addEventListener("click", () => {
+      selected = key;
+      render();
+      week.children[index].focus();
+    });
+    week.append(button);
+  }
+
+  byId("day-label").textContent = formatDay(fromKey(selected), {
+    weekday: "long", month: "long", day: "numeric",
+  });
+  const tasks = tasksByDay.get(selected) ?? [];
+  const workload = totals(tasks);
+  const summary = [];
+  if (tasks.length > workload.unknown) summary.push(minutesText([workload.low, workload.high]) + " estimated");
+  if (workload.unknown) summary.push(workload.unknown + " with unknown duration");
+  byId("workload").textContent = summary.join(" · ");
+  byId("add").disabled = writing;
+  const empty = byId("empty");
+  empty.hidden = tasks.length > 0;
+  empty.textContent = loading ? "Loading tasks…" : loadFailed ? "Tasks couldn’t load." : "No tasks planned for this day.";
+  byId("tasks").replaceChildren(...tasks.map(taskRow));
+}
+
+function control(label, action, className) {
+  const button = element("button", label, className);
+  button.type = "button";
+  button.disabled = writing;
+  button.addEventListener("click", action);
+  return button;
+}
+
+function taskRow(task) {
+  const row = element("li", undefined, "task");
+  const complete = control(task.done ? "✓" : "○", () => changeTask(task, "complete"), "complete");
+  complete.setAttribute("aria-label", task.done ? task.title + " is completed" : "Complete " + task.title);
+  complete.disabled = task.done || writing;
+  const info = element("div", undefined, task.done ? "task-text completed" : "task-text");
+  info.append(
+    element("strong", task.title),
+    element("span", task.estimated_minutes ? minutesText(task.estimated_minutes) : "Unknown duration", "task-meta")
+  );
+  const actions = element("div", undefined, "task-actions");
+  const edit = control("Edit", () => openEditor(task));
+  const remove = control("Delete", () => changeTask(task, "delete"));
+  edit.setAttribute("aria-label", "Edit " + task.title);
+  remove.setAttribute("aria-label", "Delete " + task.title);
+  actions.append(edit, remove);
+  row.append(complete, info, actions);
+  return row;
+}
+
+async function loadWeek() {
+  const id = ++loadId;
+  loading = true;
+  loadFailed = false;
+  render();
+  const keys = Array.from({length: 7}, (_, index) => dayKey(moveDay(start, index)));
+  try {
+    const entries = await Promise.all(keys.map(async (key) => [
+      key, await request("/tasks?scheduled_for=" + encodeURIComponent(key)),
+    ]));
+    if (id !== loadId) return;
+    tasksByDay = new Map(entries);
+  } catch (error) {
+    if (id !== loadId) return;
+    loadFailed = true;
+    notify("Couldn’t load the week. " + error.message, true);
+  } finally {
+    if (id === loadId) {
+      loading = false;
+      render();
+    }
+  }
+}
+
+function navigate(date) {
+  start = weekStart(date);
+  selected = dayKey(date);
+  tasksByDay = new Map();
+  notify();
+  return loadWeek();
+}
+
+function openEditor(task = null) {
+  editing = task;
+  byId("editor-heading").textContent = task ? "Edit task" : "Add task";
+  byId("title").value = task?.title ?? "";
+  byId("scheduled").value = task?.scheduled_for ?? selected;
+  byId("form-error").textContent = "";
+  byId("editor").showModal();
+}
+
+function saveNotice(warning) {
+  if (!warning) return "Task saved.";
+  const date = shortDate(fromKey(warning.scheduled_for));
+  if (warning.kind === "unknown_duration_added") {
+    return "Task saved. " + date + " now has " + warning.unknown_tasks_after + " with unknown duration.";
+  }
+  return "Task saved. " + date + " went from " + minutesText(warning.before_minutes) +
+    " to " + minutesText(warning.after_minutes) + " of estimated work.";
+}
+
+async function saveTask(event) {
+  event.preventDefault();
+  if (writing) return;
+  const title = byId("title").value.trim();
+  if (!title) {
+    byId("form-error").textContent = "Enter a task title.";
+    return;
+  }
+  const scheduled = byId("scheduled").value;
+  const changes = {};
+  if (!editing || title !== editing.title) changes.title = title;
+  if (!editing || scheduled !== editing.scheduled_for) changes.scheduled_for = scheduled;
+  if (!Object.keys(changes).length) {
+    byId("editor").close();
+    return;
+  }
+  writing = true;
+  byId("save").disabled = true;
+  byId("cancel").disabled = true;
+  byId("form-error").textContent = "";
+  try {
+    const saved = await request(editing ? "/tasks/" + editing.id : "/tasks", editing ? "PATCH" : "POST", changes);
+    byId("editor").close();
+    const destination = fromKey(saved.scheduled_for);
+    if (dayKey(weekStart(destination)) !== dayKey(start)) {
+      start = weekStart(destination);
+      tasksByDay = new Map();
+    }
+    selected = saved.scheduled_for;
+    notify(saveNotice(saved.workload_warning));
+    await loadWeek();
+  } catch (error) {
+    byId("form-error").textContent = error.message;
+  } finally {
+    writing = false;
+    byId("save").disabled = false;
+    byId("cancel").disabled = false;
+    render();
+  }
+}
+
+async function changeTask(task, action) {
+  if (writing) return;
+  if (action === "delete" && !window.confirm("Delete “" + task.title + "”?")) return;
+  writing = true;
+  render();
+  try {
+    const path = "/tasks/" + task.id;
+    if (action === "delete") {
+      await request(path, "DELETE");
+      notify("Task deleted.");
+    } else {
+      await request(path + "/complete", "PATCH");
+      notify("Task completed.");
+    }
+    await loadWeek();
+  } catch (error) {
+    notify(error.message, true);
+  } finally {
+    writing = false;
+    render();
+  }
+}
+
+byId("previous").addEventListener("click", () => navigate(moveDay(fromKey(selected), -7)));
+byId("next").addEventListener("click", () => navigate(moveDay(fromKey(selected), 7)));
+byId("today").addEventListener("click", () => navigate(today()));
+byId("add").addEventListener("click", () => openEditor());
+byId("cancel").addEventListener("click", () => byId("editor").close());
+byId("editor").addEventListener("cancel", (event) => {
+  if (writing) event.preventDefault();
+});
+byId("task-form").addEventListener("submit", saveTask);
+loadWeek();
+</script>
+</body>
+</html>
